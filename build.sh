@@ -66,6 +66,7 @@ no_local_nspr=0
 sslkeylogfile=1
 
 gyp_params=(--depth="$cwd" --generator-output=".")
+gyp_flavor=
 ninja_params=()
 
 # Assume that MSVC is wanted if this is running on windows.
@@ -135,6 +136,7 @@ while [ $# -gt 0 ]; do
         --mozilla-central) gyp_params+=(-Dmozilla_central=1) ;;
         --python) python="$2"; shift ;;
         --python=*) python="${1#*=}" ;;
+        -DOS=*) gyp_params+=("$1"); gyp_flavor="${1#-DOS=}" ;;
         -D*) gyp_params+=("$1") ;;
         *) show_help; exit 2 ;;
     esac
@@ -281,7 +283,14 @@ if [ "$rebuild_gyp" = 1 ]; then
         set_nspr_path "$obj_dir/include/nspr:$obj_dir/lib"
     fi
 
-    run_verbose run_scanbuild ${GYP} -f ninja "${gyp_params[@]}" "$cwd/nss.gyp"
+    # On macOS, gyp defaults to "mac" flavor which emits Xcode-specific flags
+    # and tools (libtool, -arch, etc.) incompatible with cross-compilation targets.
+    gyp_format=ninja
+    if [ "$(uname -s)" = "Darwin" ] && [ -n "$gyp_flavor" ] && [ "$gyp_flavor" != "mac" ]; then
+        gyp_format="ninja-${gyp_flavor}"
+        export GYP_CROSSCOMPILE=1
+    fi
+    run_verbose run_scanbuild ${GYP} -f "$gyp_format" "${gyp_params[@]}" "$cwd/nss.gyp"
 
     mv -f "$gyp_config.new" "$gyp_config"
 fi
